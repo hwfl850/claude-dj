@@ -1,0 +1,17 @@
+#!/bin/bash
+# Lint and every test, side by side.
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+bin="${DJ_HOME:-$HOME/.dj}/venv/bin"
+"$bin/ruff" check --output-format concise dj tests; a=$?
+"$bin/black" -q --check dj tests || { echo "black: needs formatting"; a=1; }
+tmp="$(mktemp -d)"
+for f in tests/test_*.py; do
+  ( "$bin/pytest" -q -p no:cacheprovider "$f" >"$tmp/$(basename "$f")" 2>&1; echo $? >"$tmp/$(basename "$f").code" ) &
+done
+wait
+for f in tests/test_*.py; do
+  n="$(basename "$f")"
+  if [ "$(cat "$tmp/$n.code")" = 0 ]; then echo "$n: $(tail -1 "$tmp/$n")"; else cat "$tmp/$n"; a=1; fi
+done
+rm -r "$tmp"
+exit $a

@@ -1,0 +1,13 @@
+[tool.black]
+line-length = 110
+[tool.isort]
+profile = "black"
+line_length = 110
+[tool.ruff]
+line-length = 130
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["unit: fast, no audio files", "integration: needs music, devices or a server"]

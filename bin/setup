@@ -1,0 +1,29 @@
+#!/bin/bash
+# Makes the DJ's own Python environment. Safe to run again.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+venv="${DJ_HOME:-$HOME/.dj}/venv"
+for tool in uv ffmpeg rubberband; do
+  command -v "$tool" >/dev/null || brew install "$tool"
+done
+[ -x "$venv/bin/python" ] || uv venv --python 3.11 "$venv"
+uv pip install -p "$venv/bin/python" -r "$here/requirements.txt"
+# Splits songs three times as fast. Without what it wants for reading files, which is not used here.
+uv pip install -p "$venv/bin/python" --no-deps demucs-mlx==1.6.1 mlx-spectro==0.9.10
+
+# The word listener behind the bleep button. Without it, only songs with lyrics can be bleeped.
+listen="${DJ_HOME:-$HOME/.dj}/listen"
+from="https://github.com/k2-fsa/sherpa-onnx/releases/download"
+fetch() { # release, name, sha256
+  [ -d "$listen/$2" ] && return
+  local tmp; tmp="$(mktemp -d)"
+  curl -fL --retry 3 -o "$tmp/a.tar.bz2" "$from/$1/$2.tar.bz2"
+  echo "$3  $tmp/a.tar.bz2" | shasum -a 256 -c - >/dev/null
+  mkdir -p "$listen" "$tmp/out"
+  tar -xjf "$tmp/a.tar.bz2" -C "$tmp/out"
+  mv "$tmp/out/$2" "$listen/$2"
+  rm -r "$tmp"
+}
+fetch v2.0.4 sherpa-onnx-v2.0.4-osx-arm64-shared-no-tts 3cc8adbcccd438e6246c830ad27dff1bae7606fe83353a0af513b4c920dda824
+fetch asr-models sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8 32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775
+echo "Ready. Start with: $here/bin/dj start"

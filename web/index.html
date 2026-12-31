@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>DJ</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='8'/%3E%3Ccircle cx='8' cy='8' r='3' fill='%23ffa53a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/style.css">
+<script type="module" src="/web/app.js"></script>
+</head>
+<body data-view="connecting">
+
+<canvas id="field" aria-hidden="true"></canvas>
+
+<header class="bar">
+  <div class="transport" role="group" aria-label="Playback">
+    <button id="play" class="play" type="button" aria-label="Play"></button>
+    <button id="mixnow" class="pill" type="button" title="Start the next mix early">Mix now</button>
+    <button id="skip" class="pill" type="button" title="Get out of this song as fast as possible">Skip</button>
+    <button id="bleep" class="pill" type="button" aria-pressed="false" title="Cover bad words with a beep">Bleep</button>
+  </div>
+
+  <form id="request" class="request" role="search" autocomplete="off">
+    <input id="q" type="text" role="combobox" aria-expanded="false" aria-controls="found" aria-autocomplete="list"
+      aria-label="Request a song, artist or genre" placeholder="Request a song, artist or genre" maxlength="200" spellcheck="false" enterkeyhint="go">
+    <kbd aria-hidden="true">/</kbd>
+    <div id="found-box" class="found" hidden>
+      <div id="found" role="listbox" aria-label="Suggestions"></div>
+      <p id="found-note" class="found-note" hidden></p>
+      <label class="found-next"><input id="asap" type="checkbox"> Play it right after this song</label>
+    </div>
+  </form>
+
+  <nav class="tabs" aria-label="Panels">
+    <button type="button" class="pill" data-tab="queue" aria-expanded="false" aria-controls="sheet">Queue</button>
+    <button type="button" class="pill" data-tab="speakers" aria-expanded="false" aria-controls="sheet">Speakers</button>
+    <button type="button" class="pill" data-tab="log" aria-expanded="false" aria-controls="sheet">DJ log</button>
+    <button type="button" class="pill" data-tab="settings" aria-expanded="false" aria-controls="sheet">Settings</button>
+  </nav>
+</header>
+
+<div id="notices" class="notices" role="status" aria-live="polite"></div>
+
+<main id="stage" class="stage">
+  <div id="decks"></div>
+
+  <div id="lyric" class="lyric" hidden>
+    <p id="line"></p>
+    <p id="line-next"></p>
+  </div>
+
+  <section id="score" class="score" aria-label="The mix happening now" inert>
+    <div class="score-say">
+      <p class="count"><span id="count-word"></span> <b id="count"></b></p>
+      <h2 id="mix-label"></h2>
+      <p id="why" class="why"></p>
+      <dl class="moves">
+        <div><dt>Tempo</dt><dd id="tempo"></dd></div>
+        <div><dt>Key</dt><dd id="keys"></dd></div>
+      </dl>
+    </div>
+    <div class="score-play">
+      <div class="stage-line"><p id="step"></p><p id="step-next"></p><p id="fx" class="fx"></p></div>
+      <div class="lanes">
+        <ul id="lane-names" class="lane-names"></ul>
+        <canvas id="lanes" role="img" aria-label="Which parts of each song play over the length of the mix"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <div id="hello" class="hello" hidden>
+    <h1 id="hello-head"></h1>
+    <p id="hello-text"></p>
+    <button id="hello-go" class="go" type="button" hidden>Start the set</button>
+  </div>
+</main>
+
+<aside id="sheet" class="sheet" aria-label="Queue" inert>
+  <header><h2 id="sheet-title"></h2><button id="sheet-close" type="button" aria-label="Close panel"></button></header>
+  <div id="p-queue" class="panel" hidden></div>
+  <div id="p-speakers" class="panel" hidden></div>
+  <div id="p-log" class="panel" hidden></div>
+  <div id="p-settings" class="panel" hidden></div>
+</aside>
+
+<noscript>This page needs JavaScript to show the mix.</noscript>
+</body>
+</html>
