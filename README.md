@@ -33,7 +33,7 @@ git clone https://github.com/hwfl850/claude-dj ~/.claude/skills/dj
 ~/.claude/skills/dj/bin/setup
 ```
 
-Setup installs `uv`, `ffmpeg` and `rubberband` with Homebrew if they are missing, makes a separate Python environment in `~/.dj`, and downloads the speech model behind the bleep button. That is a few gigabytes in total.
+Setup installs `uv`, `ffmpeg` and `rubberband` with Homebrew if they are missing, makes a separate Python environment in `~/.dj`, and downloads the speech model behind the bleep button. That is about 2 GB in total.
 
 Then tell it where your music is, for example in `~/.zshrc`:
 
