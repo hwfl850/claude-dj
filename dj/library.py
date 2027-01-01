@@ -280,6 +280,12 @@ def artist_names(track_artist: str, title: str = "") -> tuple[str, ...]:
     return tuple(dict.fromkeys(re.sub(r"^the ", "", n) for n in names if n))
 
 
+def song_name(track: Track) -> tuple[str, str]:
+    """The same for every version of a song: album, single, remix."""
+    names = artist_names(track.artist)
+    return _bare_title(track.title), names[min(1, len(names) - 1)] if names else ""
+
+
 def _similar(query: str, text: str) -> float:
     """0-100. Typo tolerant; a missing word costs less than a wrong one."""
     if not query or not text:

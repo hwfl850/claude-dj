@@ -158,18 +158,26 @@ def _decks(seg: Segment, heard: int) -> list[dict[str, Any]]:
     ]
 
 
+SUNG = 9.0  # seconds after which a line of lyrics has surely been sung
+
+
 def _lyric(decks: list[dict[str, Any]]) -> dict[str, Any] | None:
     for d in sorted(decks, key=lambda d: -d["_voice"]):
         lines = d["_an"].track.lyrics
         if not lines or d["_voice"] < 0.3:
             continue
         i = bisect.bisect_right([t for t, _ in lines], d["src"] + 0.12) - 1
-        if i < 0 or not lines[i][1].strip():
+        if i < 0:
             continue
-        if d["src"] - lines[i][0] > 9:
+        last = i + 1 == len(lines)
+        over = d["src"] - lines[i][0] > SUNG
+        if over and last:
             continue
+        # In a long gap the next line moves up and waits. In a short one this line stays until the next begins.
+        early = over and lines[i + 1][0] - lines[i][0] > SUNG + 5
+        i += early
         after = lines[i + 1][1] if i + 1 < len(lines) else None
-        return {"id": d["id"], "text": lines[i][1], "next": after or None}
+        return {"id": d["id"], "n": i, "text": lines[i][1], "next": after or None, "early": early}
     return None
 
 

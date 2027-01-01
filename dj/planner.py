@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 
 from .analysis import Analysis, parse_camelot
+from .library import song_name
 from .models import Track
 from .songs import Facts
 from .transitions import (
@@ -443,7 +444,7 @@ def shortlist(
     rng, known = rng or random.Random(), known or {}
     scored = []
     for t in pool:
-        if t.id == now.id or t.id in played:
+        if t.id in played or song_name(t)[0] == song_name(now)[0]:  # nor another version or a cover
             continue
         s = affinity(now, now_bpm, now_key, t, energy, known.get(t.id)) + rng.uniform(0, 0.55)
         s -= 0.6 if t.artist in artists else 0

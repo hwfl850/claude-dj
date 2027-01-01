@@ -87,7 +87,7 @@ export function redraw(root, data, build) {
   if (at) [...root.querySelectorAll('[data-k]')].find((e) => e.dataset.k === at)?.focus({ preventScroll: true });
 }
 
-/* ---------- Colour: every song wears the colour of its key ----------
+/* ---------- Colour: a song wears the colour of its key, if that is free ----------
    Twelve hues sit in Camelot order, so songs that mix well look like neighbours. */
 const WHEEL = ['3ED2A8', '6FD36B', 'B4D93A', 'F2CE2E', 'FFA53A', 'FF7B57', 'FF7A9C', 'F07FD8', 'B493FF', '7FA2FF', '45BDF5', '2FCFD6'];
 const rgb = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -108,14 +108,16 @@ export function keyColour(key) {
   const c = rgb(WHEEL[+m[1] - 1]);
   return m[2] === 'A' ? mix(c, BLACK, 0.07) : mix(c, WHITE, 0.1);
 }
-// The two songs in a mix must never look identical, even in the same key.
-export function apart(c, other) {
+const gap = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+// The two songs on the page must look clearly different, and the same pair should not keep coming back.
+// Good mixes often stay in one key, so a song gives up its key's colour when that one is next to it or was
+// on lately (`past`, oldest first), and takes the one least like them.
+export function apart(c, other, past = []) {
   if (!other) return c;
-  const d = (a) => Math.hypot(...a.map((v, i) => v - other[i]));
-  if (d(c) > 95) return c;
-  const light = mix(c, WHITE, 0.5);
-  const deep = mix(c, BLACK, 0.18);
-  return d(light) >= d(deep) ? light : deep;
+  const far = (a) => gap(a, other) > 130;
+  if (far(c) && past.every((p) => gap(c, p) > 60)) return c;
+  const stale = (a) => Math.min(999, ...past.map((p, i) => gap(a, p) * (1 + (past.length - 1 - i) * 0.25)));
+  return WHEEL.map((v) => mix(rgb(v), WHITE, 0.05)).filter(far).sort((x, y) => stale(y) - stale(x))[0];
 }
 export const wheel = WHEEL.map(rgb);
 export { WHITE, BLACK };

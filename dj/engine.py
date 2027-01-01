@@ -23,7 +23,7 @@ import numpy as np
 from . import analysis, bleep, downloads, planner, render, settings, show, songs
 from .analysis import Analysis
 from .config import SR
-from .library import Library, is_christmas, playable
+from .library import Library, is_christmas, playable, song_name
 from .models import Track
 from .planner import Move
 from .render import GAPS
@@ -773,13 +773,24 @@ class Engine:
     def pool(self) -> list[Track]:
         return [t for t in self.lib.all() if playable(t) and t.id not in self.bad and not is_christmas(t)]
 
-    def shortlist(self, base: Segment, n: int = 6) -> list[Track]:
+    def _unheard(self, tracks: Sequence[Track], base: Segment | None = None) -> list[Track]:
+        """Without songs that were played or are on their way (up to `base`), whatever version we have of them."""
+        ids = self.played[-150:]
+        ids += [
+            s.deck.an.track.id for s in self.timeline.chain if s.deck and (not base or s.start <= base.start)
+        ]
+        ids += [q.track.id for q in self.queue]
+        names = [song_name(t) for t in map(self.lib.get, ids) if t]
+        heard, lately = set(names), {title for title, _ in names[-12:]}  # lately: no covers either
+        return [t for t in tracks if song_name(t) not in heard and song_name(t)[0] not in lately]
+
+    def shortlist(self, base: Segment, n: int = 6, repeats: bool = False) -> list[Track]:
         assert base.deck is not None
         an = base.deck.an
         artists = [t.artist for t in (self.lib.get(i) for i in self.played[-6:]) if t]
-        pool = self.pool()
+        pool = self.pool() if repeats else self._unheard(self.pool(), base)
         return planner.shortlist(
-            pool, an.track, an.bpm, base.leaving.key, [*self.played[-150:], an.track.id], artists,
+            pool, an.track, an.bpm, base.leaving.key, [an.track.id], artists,
             self.settings.energy, n, songs.known(), self.rng,
         )  # fmt: skip
 
@@ -798,6 +809,7 @@ class Engine:
         if not names:
             self.played = self.played[-1:]  # everything has been played: start over
             names = await asyncio.to_thread(self.shortlist, base, 5)
+        names = names or await asyncio.to_thread(self.shortlist, base, 5, True)  # very few songs
         if not names:
             raise Refused("There are no songs to choose from")
         learn = 45 + 1.5 * self._pace * LEARN  # seconds that must be left to get to know a song
@@ -898,7 +910,7 @@ class Engine:
         pool = self.pool()
         if not pool:
             raise Refused("There are no songs in the library yet")
-        pool = [t for t in pool if t.id not in self.played] or pool
+        pool = self._unheard(pool) or pool
         known = songs.known()
         ready = [t for t in pool if t.id in known and t.lyrics]
         return self.rng.choice(ready if len(ready) > 5 else [t for t in pool if t.lyrics] or pool)
@@ -911,7 +923,9 @@ class Engine:
         self._drop_draft()
         known = songs.known()
         ready = [q.track for q in self.queue if q.track.id in known]
-        ready = ready or [t for t in self.pool() if t.id in known and t.id not in self.played[-20:]]
+        ready = ready or self._unheard([t for t in self.pool() if t.id in known])
+        last = {song_name(t)[0] for t in map(self.lib.get, self.played[-20:]) if t}
+        ready = ready or [t for t in self.pool() if t.id in known and song_name(t)[0] not in last]
         ready = [t for t in ready if self._ready(t)] or ready  # no time to listen for bad words
         track = ready[0] if self.queue and ready else self.rng.choice(ready or self.pool())
         an = await self._analysis(track, priority=0)
@@ -1107,7 +1121,7 @@ class Engine:
         else:
             busy = {i.track.id for i in self.queue} | self.bad
             fresh = [t for t in found if playable(t) and t.id not in busy]
-            unheard = [t for t in fresh if t.id not in self.played] or fresh
+            unheard = self._unheard(fresh) or fresh
             if unheard:
                 return self._fit(unheard, 2)
         if not self.settings.auto_download:
@@ -1127,6 +1141,7 @@ class Engine:
 
     def _fit(self, tracks: list[Track], n: int) -> list[Track]:
         """The n that suit the moment best, with some variety."""
+        tracks = list({song_name(t): t for t in reversed(tracks)}.values())  # one version of each
         base = self.timeline.tail
         if base is None or base.deck is None:
             return self.rng.sample(tracks, min(n, len(tracks)))
@@ -1251,7 +1266,7 @@ class Engine:
     def _openers(self, n: int) -> list[Track]:
         """Songs to open with: the ones that can start at once, and a few others."""
         pool = self.pool()
-        pool = [t for t in pool if t.id not in self.played] or pool
+        pool = self._unheard(pool) or pool
         known = songs.known()
         ready = [t for t in pool if t.id in known]
         rest = [t for t in pool if t.id not in known]

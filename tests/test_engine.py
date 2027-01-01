@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 import random
+from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -395,3 +397,55 @@ async def test_a_mix_that_cannot_be_ready_in_time_is_not_chosen(
     b = rig.songs["s7"]
     _, score = e._pick_move(Ask(), base, base.deck, b, e._earliest(base, 7), 7.0, {})
     assert score.b.semis == 0 and e._slack(base, score) >= 7
+
+
+async def test_a_song_that_is_coming_in_is_not_chosen_again(rig: Rig) -> None:
+    e = rig.e
+    await rig.play()
+    await rig.until(lambda: e.plan)
+    coming = e.plan
+    rig.listen((coming.seg.start - e.timeline.pos) / SR + 0.5)
+    await rig.until(lambda: e.plan and e.plan is not coming)
+    assert e.timeline.pos < coming.seg.end and coming.track.id not in e.played
+    base = e.timeline.chain[-1]
+    got = {t.id for t in e.shortlist(base, 100)}
+    assert got and not got & {*e.played, coming.track.id, e.plan.track.id}
+
+
+async def test_another_version_of_a_played_song_is_a_repeat(rig: Rig) -> None:
+    e = rig.e
+    await rig.play()
+    await rig.until(lambda: e.played)
+    first = e.lib.get(e.played[-1])
+    single = replace(first, id="single", title=f"{first.title} (Radio Edit)", album="Single")
+    other = replace(first, id="other", title="Something else")
+    cover = replace(first, id="cover", artist="Somebody Else")
+    assert e._unheard([first, single, cover, other]) == [other]
+    assert [t.title for t in e._fit([other, replace(other, id="again")], 2)] == ["Something else"]
+
+
+async def test_two_versions_never_follow_each_other(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    e = rig.e
+    await rig.play()
+    base = e.timeline.tail
+    now = base.deck.an.track
+    pool = [
+        replace(now, id="single", title=f"{now.title} (Live)"),
+        replace(now, id="cover", artist="B"),
+        *e.lib.all(),
+    ]
+    monkeypatch.setattr(e, "pool", lambda: pool)
+    for repeats in (False, True):
+        got = e.shortlist(base, 100, repeats)
+        assert got and now.title not in {t.title.removesuffix(" (Live)") for t in got}
+
+
+async def test_very_few_songs_still_go_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    rig = Rig(tmp_path, monkeypatch, n=2)
+    await rig.open()
+    await rig.play()
+    for _ in range(3):
+        await rig.until(lambda: rig.e.plan and rig.e.plan.seg.start > rig.e.timeline.pos)
+        rig.listen((rig.e.plan.seg.end - rig.e.timeline.pos) / SR + 1)
+    rig.director.cancel()
+    await rig.e.close()

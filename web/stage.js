@@ -39,6 +39,7 @@ export function createStage(store) {
   const rings = []; let lastBeat = null;
   const decks = new Map(); // id -> deck view
   let open = 0; let edge = null;
+  const worn = []; // colours of the last few songs
   let topCol = NEUTRAL.slice(); let botCol = NEUTRAL.slice();
   let prevNow = null;
   const waves = new Map();
@@ -61,7 +62,7 @@ export function createStage(store) {
     dirty = performance.now();
     for (const d of decks.values()) fit(d);
   }
-  addEventListener('resize', resize);
+  addEventListener('resize', () => { resize(); measureLyric(); });
   new ResizeObserver(resize).observe($('notices'));
   new ResizeObserver(() => { scoreH = $('score').offsetHeight; }).observe($('score'));
   new ResizeObserver(() => { const w = Math.round($('stage').getBoundingClientRect().width); if (w !== W) resize(); }).observe($('stage'));
@@ -155,7 +156,11 @@ export function createStage(store) {
       prevNow = nd.id;
     }
     if (nd && !nd.col) nd.col = keyColour(shiftKey(nd.card.key, now.shift));
-    if (xd) xd.col = apart(keyColour(shiftKey(xd.card.key, nx.shift)), nd?.col);
+    if (nd && worn.at(-1) !== nd.col) { worn.push(nd.col); worn.splice(0, worn.length - 6); }
+    if (xd) {
+      const key = shiftKey(xd.card.key, nx.shift); const sig = `${key}|${nd?.id}`;
+      if (xd.colFor !== sig) { xd.colFor = sig; xd.col = apart(keyColour(key), nd?.col, worn.slice(0, -1)); }
+    }
     const root = document.documentElement.style;
     root.setProperty('--now', css(nd?.col || NEUTRAL)); root.setProperty('--next', css(xd?.col || mix(nd?.col || NEUTRAL, WHITE, 0.5)));
     plan(s.transition, nx);
@@ -195,19 +200,57 @@ export function createStage(store) {
   }
 
   /* ---------- lyrics ---------- */
-  let line = null; let words = []; let lineAt = 0;
+  // A new line slides up from where it was waiting, under the old one, which leaves at the top.
+  let line = null; let words = []; let lineAt = 0; let early = false; let lyricGone = 0; let lyricSizes = [0, 0, 0]; let lyricAlpha = 0;
+  let room = null; // where the lyrics may go: [from, to, in a mix]
+  const SIZES = ['lyric', 'lyric small', 'lyric small tiny']; // a long line gets smaller type rather than no place
+  const SLIDE = { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' };
+  function measureLyric() {
+    const el = $('lyric');
+    if (el.hidden) return;
+    lyricSizes = SIZES.map((c) => { el.className = c; return el.offsetHeight; });
+    [lyricH] = lyricSizes;
+    placeLyric();
+  }
+  function placeLyric() {
+    if (!room) return;
+    const [a, z, mixing] = room; const el = $('lyric');
+    const fits = lyricSizes.findIndex((size, i) => size * 0.8 < z - a && !(mixing && i === 0));
+    const i = fits < 0 ? 2 : fits;
+    if (el.className !== SIZES[i]) el.className = SIZES[i];
+    lyricH = lyricSizes[i];
+    el.style.transform = `translate3d(0,${(a + Math.max(0, (z - a - lyricH) / 2)).toFixed(1)}px,0)`;
+  }
   function lyric(l) {
-    const key = l?.text ? `${l.id}|${l.text}|${l.next || ''}` : null;
+    if (!l?.text) { lyricGone = lyricGone || performance.now(); return; } // fades out soon, unless more words come
+    lyricGone = 0;
+    if (early && !l.early) lineAt = performance.now();
+    early = !!l.early;
+    const key = `${l.id}|${l.n}|${l.text}|${l.next || ''}`;
     if (key === line) return;
-    line = key;
-    $('lyric').hidden = !key;
-    if (!key) return;
+    const el = $('lyric'); const cur = $('line'); const nxt = $('line-next');
+    const slide = line != null && !el.hidden && lyricAlpha > 0.5 && !still.matches;
+    line = key; el.hidden = false;
+    for (const old of el.querySelectorAll('.gone')) old.remove();
+    const from = slide && { line: cur.getBoundingClientRect(), next: nxt.getBoundingClientRect(), size: parseFloat(getComputedStyle(nxt).fontSize) };
+    const ghost = slide && cur.cloneNode(true);
+    for (const a of [...cur.getAnimations(), ...nxt.getAnimations()]) a.cancel();
     lineAt = performance.now();
     words = l.text.trim().split(/\s+/).map((w) => h('span', null, w));
     $('line').replaceChildren(...words.flatMap((w, i) => (i ? [' ', w] : [w])));
     $('line').style.setProperty('--len', String(Math.max(14, l.text.length)));
-    setText($('line-next'), l.next || '');
-    lyricH = $('lyric').offsetHeight;
+    setText(nxt, l.next || '');
+    measureLyric();
+    if (!slide) return;
+    const to = cur.getBoundingClientRect(); const box = el.getBoundingClientRect();
+    const waited = from.next.height > 0;
+    const dy = waited ? from.next.top - to.top : to.height * 0.7; const k = waited ? from.size / parseFloat(getComputedStyle(cur).fontSize) : 0.8;
+    cur.animate([{ transform: `translateY(${dy}px) scale(${k})`, opacity: waited ? 1 : 0 }, { transform: 'none', opacity: 1 }], SLIDE);
+    nxt.animate([{ transform: 'translateY(24px)', opacity: 0 }, { transform: 'none', opacity: 1 }], SLIDE);
+    ghost.removeAttribute('id'); ghost.classList.add('gone'); ghost.setAttribute('aria-hidden', 'true');
+    ghost.style.top = `${from.line.top - box.top}px`; ghost.style.fontSize = getComputedStyle(cur).fontSize;
+    el.append(ghost);
+    ghost.animate([{ transform: 'none', opacity: 1 }, { transform: `translateY(${-from.line.height * 0.6}px)`, opacity: 0 }], { ...SLIDE, duration: 220, fill: 'forwards' }).onfinish = () => ghost.remove();
   }
 
   /* ---------- text that ticks ---------- */
@@ -508,19 +551,20 @@ export function createStage(store) {
     const sc = $('score');
     sc.style.transform = `translate3d(0,${scoreY.toFixed(1)}px,0)`; sc.style.opacity = m.toFixed(2); sc.inert = want === 0; sc.style.visibility = m > 0.01 ? 'visible' : 'hidden';
     if (lyr) {
-      const small = want === 1; const el = $('lyric');
-      if (el.classList.contains('small') !== small) { el.classList.toggle('small', small); lyricH = el.offsetHeight; }
-      const a = endA; const z = small ? scoreY : (xd ? slotB : base) - 26;
-      const y = a + Math.max(0, (z - a - lyricH) / 2);
-      el.style.transform = `translate3d(0,${y.toFixed(1)}px,0)`;
-      el.style.opacity = view === 'mix' && z - a > lyricH * 0.8 ? 1 : 0;
+      const el = $('lyric'); const a = endA; const z = want === 1 ? scoreY : (xd ? slotB : base) - 26;
+      room = [a, z, want === 1];
+      placeLyric();
+      const gone = lyricGone && now - lyricGone > 600;
+      lyricAlpha += ((gone ? 0 : 1) - lyricAlpha) * ease(gone ? 6 : 14);
+      el.style.opacity = view === 'mix' && z - a > lyricH * 0.8 ? lyricAlpha.toFixed(2) : 0;
+      if (gone && lyricAlpha < 0.02) { el.hidden = true; line = null; lyricAlpha = 0; }
       const beatMs = 60000 / Math.max(60, bpm); const said = (now - lineAt) / Math.min(300, beatMs * 0.55);
-      words.forEach((w, i) => { const on = still.matches || i <= said; if (w.on !== on) { w.on = on; w.className = on ? 'on' : ''; } });
+      words.forEach((w, i) => { const on = !early && (still.matches || i <= said); if (w.on !== on) { w.on = on; w.className = on ? 'on' : ''; } });
     }
 
     /* fields */
     if (nd) topCol = mix(topCol, nd.shown, ease(4)); else topCol = mix(topCol, NEUTRAL, ease(3));
-    botCol = mix(botCol, xd && xd !== nd ? xd.shown : mix(topCol, WHITE, 0.4), ease(6));
+    botCol = mix(botCol, xd && xd !== nd ? xd.shown : NEUTRAL, ease(6));
     const rest = nd ? (xd ? slotB - 12 : base - 30) : base - H * 0.2;
     let goal = lerp(rest, slotB - 8, m);
     if (both && p >= t.start) {

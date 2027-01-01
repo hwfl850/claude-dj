@@ -83,11 +83,15 @@ body.mixing .deck[data-role=now] .artist { font-size: 17px; }
 body.mixing .deck[data-role=now] .cover .art { width: 58px; height: 58px; margin-top: 0; }
 
 .lyric { position: absolute; inset: 0 0 auto; padding: 0 var(--side); text-align: center; }
-#line { font: 800 clamp(38px, min(6.4vw, calc(170vw / var(--len, 30))), 92px)/1.02 var(--head); letter-spacing: -.015em; text-wrap: balance; }
+#line, .lyric .gone { font: 800 clamp(38px, min(6.4vw, calc(170vw / var(--len, 30))), 92px)/1.02 var(--head); letter-spacing: -.015em; text-wrap: balance; }
+#line { transform-origin: 50% 0; }
+.lyric .gone { position: absolute; left: var(--side); right: var(--side); }
+.lyric .gone span:not(.on) { opacity: .58; }
 #line span { opacity: .58; transition: opacity .12s; }
 #line span.on { opacity: 1; }
 #line-next { margin-top: 10px; font: 600 22px/1.15 var(--head); }
 .lyric.small #line { font-size: clamp(28px, 3.2vw, 46px); }
+.lyric.tiny #line { font-size: clamp(15px, 2vw, 24px); }
 .lyric.small #line-next { display: none; }
 
 /* the plan of the mix */
@@ -251,6 +255,7 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bord
   .lane-names b { font-size: 13px; }
   #line { font-size: clamp(30px, 10vw, 44px); }
   .lyric.small #line { font-size: 22px; }
+  .lyric.tiny #line { font-size: 16px; }
   #line-next { font-size: 17px; }
 }
 @media (prefers-reduced-motion: reduce) {

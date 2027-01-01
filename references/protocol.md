@@ -37,7 +37,8 @@ lyrics: tuple[(seconds, text), ...] from the .lrc, phrases: tuple[(seconds, labe
 - bands: 48 floats 0..1 log-spaced 30 Hz-16 kHz, of the actual output; rms 0..1; low 0..1 (kick energy)
 - decks: [{id, role:"a"|"b", src: seconds into the original song, stems:{drums,bass,other,vocals} 0..1 live level, gain 0..1}] 1 or 2 entries
 - fx: [string] active now, e.g. "echo","filter","loop roll","riser","brake","chord bridge"
-- lyric: null | {id, text, next: string|null}   bad words are starred out while settings.bleep is on
+- lyric: null | {id, n: line number, text, next: string|null, early: bool}   early: shown before it is sung
+    bad words are starred out while settings.bleep is on
 
 ## REST
 - GET  /api/state                same object as the state message
